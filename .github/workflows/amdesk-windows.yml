@@ -1,10 +1,20 @@
 name: AMDESK Windows - stable build and updates
 'on':
-  workflow_dispatch: null
+  workflow_dispatch:
+    inputs:
+      bridge_run:
+        description: Optional completed AMDESK run with a matching bridge artifact
+        required: false
+        type: string
+      bridge_version:
+        description: Upstream source version of the reusable bridge
+        required: false
+        type: string
   schedule:
   - cron: 15 1 * * *
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: amdesk-stable-release
   cancel-in-progress: false
@@ -61,6 +71,7 @@ jobs:
           core.setOutput('version', release.tag_name);
           core.setOutput('tag', tag);
           core.setOutput('build', !exists);
+          if (context.payload.inputs?.bridge_run && context.payload.inputs.bridge_version !== release.tag_name) throw new Error('Reusable bridge must match the current stable source version');
           core.info(`${release.tag_name}: ${exists ? 'AMDESK already published' : 'building AMDESK'}`);
   bridge:
     runs-on: ${{ matrix.job.os }}
@@ -165,7 +176,7 @@ jobs:
           '
     needs:
     - resolve
-    if: needs.resolve.outputs.build == 'true'
+    if: needs.resolve.outputs.build == 'true' && inputs.bridge_run == ''
     timeout-minutes: 120
   windows:
     name: Build AMDESK for Windows x64
@@ -236,6 +247,7 @@ jobs:
         # The AMDESK launcher owns updates. Never offer an upstream RustDesk replacement.
         replace('src/common.rs', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {\n    if get_app_name() == "AMDESK" {\n        return Ok(());\n    }')
         replace('flutter/windows/runner/main.cpp', 'std::wstring app_name = L"RustDesk";', 'std::wstring app_name = L"AMDESK";')
+        replace('flutter/lib/desktop/widgets/tabbar_widget.dart', '"RustDesk",', '"AMDESK",')
         for old, new in [('"RustDesk Remote Desktop"', '"AMDESK Remote Desktop"'), ('"InternalName", "rustdesk"', '"InternalName", "AMDESK"'), ('"OriginalFilename", "rustdesk.exe"', '"OriginalFilename", "AMDESK.exe"'), ('"ProductName", "RustDesk"', '"ProductName", "AMDESK"')]:
             replace('flutter/windows/runner/Runner.rc', old, new)
 
@@ -273,6 +285,9 @@ jobs:
       with:
         name: ${{ matrix.job.arch == 'aarch64' && 'bridge-artifact-flutter-3.44' || 'bridge-artifact' }}
         path: ./
+        run-id: ${{ inputs.bridge_run || github.run_id }}
+        github-token: ${{ github.token }}
+        repository: ${{ github.repository }}
     - name: Install LLVM and Clang
       uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0
       with:
@@ -491,5 +506,6 @@ jobs:
         [IO.File]::WriteAllText('release-notes.txt',$notes)
         gh release create '${{ needs.resolve.outputs.tag }}' AMDESK.exe AMDESK-payload.zip AMDESK-source.zip SHA256SUMS.txt AMDESK-BUILD.json --title 'AMDESK ${{ needs.resolve.outputs.version }}' --notes-file release-notes.txt --target '${{ github.sha }}'
         if ($LASTEXITCODE -ne 0) { throw 'AMDESK release publishing failed' }
-    if: needs.resolve.outputs.build == 'true'
+    if: always() && needs.resolve.result == 'success' && needs.resolve.outputs.build == 'true' && (needs.bridge.result ==
+      'success' || (needs.bridge.result == 'skipped' && inputs.bridge_run != ''))
     timeout-minutes: 240

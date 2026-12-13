@@ -232,7 +232,7 @@ jobs:
                 defaults.insert("relay-server".to_owned(), "43.129.43.226:21117".to_owned());
                 defaults.insert("key".to_owned(), "yRydmq3bBjIqN4NkFZfrn0LesTj7y+nXiIq713hG7E8=".to_owned());
             }
-            config::BUILTIN_SETTINGS.write().unwrap().insert("disable-installation".to_owned(), "Y".to_owned());''')
+            config::HARD_SETTINGS.write().unwrap().insert("disable-installation".to_owned(), "Y".to_owned());''')
         # The AMDESK launcher owns updates. Never offer an upstream RustDesk replacement.
         replace('src/common.rs', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {\n    if get_app_name() == "AMDESK" {\n        return Ok(());\n    }')
         replace('flutter/windows/runner/main.cpp', 'std::wstring app_name = L"RustDesk";', 'std::wstring app_name = L"AMDESK";')
@@ -265,6 +265,8 @@ jobs:
         $writer.Write([uint16]1); $writer.Write([uint16]32); $writer.Write([uint32]$bytes.Length); $writer.Write([uint32]22); $writer.Write($bytes)
         [IO.File]::WriteAllBytes('res/icon.ico',$ico.ToArray())
         Copy-Item res/icon.ico flutter/windows/runner/resources/app_icon.ico -Force
+        Copy-Item res/icon.ico res/tray-icon.ico -Force
+        [IO.File]::WriteAllBytes('flutter/assets/icon.png',$bytes)
         $writer.Dispose(); $stream.Dispose(); $g.Dispose(); $bitmap.Dispose(); $font.Dispose(); $brush.Dispose()
     - name: Restore bridge files
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c

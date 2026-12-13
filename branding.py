@@ -31,6 +31,7 @@ replace('src/common.rs', 'pub fn load_custom_client() {', '''pub fn load_custom_
 # The AMDESK launcher owns updates. Never offer an upstream RustDesk replacement.
 replace('src/common.rs', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {\n    if get_app_name() == "AMDESK" {\n        return Ok(());\n    }')
 replace('flutter/windows/runner/main.cpp', 'std::wstring app_name = L"RustDesk";', 'std::wstring app_name = L"AMDESK";')
+replace('flutter/lib/desktop/widgets/tabbar_widget.dart', '"RustDesk",', '"AMDESK",')
 for old, new in [('"RustDesk Remote Desktop"', '"AMDESK Remote Desktop"'), ('"InternalName", "rustdesk"', '"InternalName", "AMDESK"'), ('"OriginalFilename", "rustdesk.exe"', '"OriginalFilename", "AMDESK.exe"'), ('"ProductName", "RustDesk"', '"ProductName", "AMDESK"')]:
     replace('flutter/windows/runner/Runner.rc', old, new)
 

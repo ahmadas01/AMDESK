@@ -361,6 +361,18 @@ jobs:
         name: librustdesk.so.${{ matrix.job.target }}
         path: ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
       if: inputs.native_run == ''
+    - name: Wait for original native artifact
+      if: inputs.native_run != ''
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const name='librustdesk.so.${{ matrix.job.target }}';
+          for (let attempt=0;attempt<30;attempt++) {
+           const files=await github.paginate(github.rest.actions.listWorkflowRunArtifacts,{...context.repo,run_id:Number('${{ inputs.native_run }}')});
+           if (files.some(a=>a.name===name&&!a.expired)) {core.info('Matching native artifact ready');return;}
+           await new Promise(resolve=>setTimeout(resolve,30000));
+          }
+          throw new Error('Original native artifact is not ready');
     - name: Restore matching AMDESK native library for APK repair
       if: inputs.native_run != ''
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093

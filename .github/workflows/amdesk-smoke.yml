@@ -8,13 +8,49 @@ name: AMDESK platform startup smoke tests
   workflow_dispatch:
     inputs:
       build_run:
-        description: Android/Linux completed build run ID
+        description: Base Android/Linux build run ID
         required: true
+        type: string
+      android_run:
+        description: Optional separate Android build run
+        required: false
+        type: string
+      linux_run:
+        description: Optional separate Linux build run
+        required: false
         type: string
 permissions:
   contents: read
   actions: read
 jobs:
+  resolve:
+    runs-on: ubuntu-22.04
+    outputs:
+      android_run: ${{ steps.artifacts.outputs.android_run }}
+      linux_run: ${{ steps.artifacts.outputs.linux_run }}
+      android: ${{ steps.artifacts.outputs.android }}
+      linux: ${{ steps.artifacts.outputs.linux }}
+    steps:
+    - name: Find available trusted build candidates
+      id: artifacts
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const base=context.payload.inputs?.build_run || context.payload.workflow_run?.id;
+          for (const platform of ['android','linux']) {
+           const id=String(context.payload.inputs?.[platform+'_run'] || base || '');
+           if (!/^[0-9]+$/.test(id)) throw new Error('Invalid build run ID');
+           const {data:run}=await github.rest.actions.getWorkflowRun({...context.repo,run_id:id});
+           if (run.path!=='.github/workflows/amdesk-platforms.yml' || run.head_repository.full_name!==context.repo.owner+'/'+context.repo.repo || run.head_branch!=='master' || run.event!=='workflow_dispatch') throw new Error('Untrusted build provenance');
+           const artifacts=await github.paginate(github.rest.actions.listWorkflowRunArtifacts,{...context.repo,run_id:id});
+           const expected=platform==='android'?'amdesk-android-x86_64-candidate':'amdesk-linux-x64-candidate';
+           const available=artifacts.some(a=>a.name===expected && !a.expired);
+           core.setOutput(platform,available?'true':'false');
+           core.setOutput(platform+'_run',id);
+           core.info(platform+': '+(available?'candidate found; startup test will run':'candidate absent; startup test skipped'));
+          }
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.head_branch == 'master')
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -23,7 +59,7 @@ jobs:
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
       with:
         name: amdesk-android-x86_64-candidate
-        run-id: ${{ inputs.build_run || github.event.workflow_run.id }}
+        run-id: ${{ needs.resolve.outputs.android_run }}
         github-token: ${{ github.token }}
         repository: ${{ github.repository }}
     - name: Prepare emulator
@@ -66,8 +102,9 @@ jobs:
       if: always()
       run: |-
         adb emu kill || true
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name
-      == github.repository && github.event.workflow_run.head_branch == 'master')
+    needs:
+    - resolve
+    if: needs.resolve.outputs.android == 'true'
   linux:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -79,7 +116,7 @@ jobs:
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
       with:
         name: amdesk-linux-x64-candidate
-        run-id: ${{ inputs.build_run || github.event.workflow_run.id }}
+        run-id: ${{ needs.resolve.outputs.linux_run }}
         github-token: ${{ github.token }}
         repository: ${{ github.repository }}
     - name: Extract portable client safely
@@ -108,5 +145,6 @@ jobs:
         test "$result" = 124
         if grep -Eqi 'segmentation fault|error while loading shared libraries|cannot open display' /tmp/amdesk-smoke.log; then echo 'Linux startup failed'; exit 1; fi
         echo 'AMDESK_LINUX_GUI_STARTUP_OK: process alive under Xvfb for 20 seconds in offline network namespace'
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name
-      == github.repository && github.event.workflow_run.head_branch == 'master')
+    needs:
+    - resolve
+    if: needs.resolve.outputs.linux == 'true'

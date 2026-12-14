@@ -7,6 +7,16 @@ name: AMDESK Android and Linux builds
         required: true
         default: '49314053213'
         type: string
+      native_run:
+        description: 'Optional native reuse: only trusted run 49338919592 for source 1.5.5'
+        required: false
+        default: ''
+        type: string
+      android_only:
+        description: Build Android only; keep existing Linux job
+        required: false
+        default: false
+        type: boolean
       bridge_version:
         description: Matching upstream stable version
         required: true
@@ -95,6 +105,10 @@ jobs:
           reltype: release
           suffix: ''
     steps:
+    - name: Validate native reuse provenance
+      shell: bash
+      run: |-
+        if [ -n "${{ inputs.native_run }}" ]; then test "${{ inputs.native_run }}" = 49338919592; test "${{ needs.resolve.outputs.version }}" = 1.5.5; fi
     - name: Free Disk Space (Ubuntu)
       uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be
       with:
@@ -255,9 +269,10 @@ jobs:
         vcpkgDirectory: /opt/artifacts/vcpkg
         vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
         doNotCache: ${{ inputs.upload-artifact }}
+      if: inputs.native_run == ''
     - name: Restore vcpkg binary cache
       id: vcpkg-cache
-      if: ${{ !inputs.upload-artifact }}
+      if: inputs.native_run == ''
       uses: ./.github/actions/vcpkg-cache-restore
       with:
         name: ${{ matrix.job.target }}
@@ -290,8 +305,9 @@ jobs:
           exit 1
         fi
       shell: bash
+      if: inputs.native_run == ''
     - name: Save vcpkg binary cache
-      if: ${{ !inputs.upload-artifact && github.ref == 'refs/heads/master' }}
+      if: inputs.native_run == ''
       uses: ./.github/actions/vcpkg-cache-save
       with:
         name: ${{ matrix.job.target }}
@@ -308,6 +324,7 @@ jobs:
       with:
         toolchain: ${{ env.RUST_VERSION }}
         components: rustfmt
+      if: inputs.native_run == ''
     - name: Build rustdesk lib
       env:
         ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
@@ -337,11 +354,22 @@ jobs:
             cp ./target/${{ matrix.job.target }}/release/liblibrustdesk.so ./flutter/android/app/src/main/jniLibs/x86/librustdesk.so
           ;;
         esac
+      if: inputs.native_run == ''
     - name: Upload Rustdesk library to Artifacts
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
         name: librustdesk.so.${{ matrix.job.target }}
         path: ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
+      if: inputs.native_run == ''
+    - name: Restore matching AMDESK native library for APK repair
+      if: inputs.native_run != ''
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: librustdesk.so.${{ matrix.job.target }}
+        path: target/${{ matrix.job.target }}/release
+        run-id: ${{ inputs.native_run }}
+        github-token: ${{ github.token }}
+        repository: ${{ github.repository }}
     - name: Build rustdesk
       shell: bash
       env:
@@ -354,6 +382,16 @@ jobs:
         sed -i "s/org.gradle.jvmargs=-Xmx1024M/org.gradle.jvmargs=-Xmx2g/g" ./flutter/android/gradle.properties
         # temporary use debug sign config
         sed -i "s/signingConfigs.release/signingConfigs.debug/g" ./flutter/android/app/build.gradle
+        function flutter() {
+          if [ "${1:-}" != build ]; then command flutter "$@"; return; fi
+          local attempt
+          for attempt in 1 2 3; do
+            if command flutter "$@"; then return 0; fi
+            if [ "$attempt" = 3 ]; then return 1; fi
+            (cd android && ./gradlew --refresh-dependencies help) || true
+            sleep 20
+          done
+        }
         case ${{ matrix.job.target }} in
           aarch64-linux-android)
             mkdir -p ./flutter/android/app/src/main/jniLibs/arm64-v8a
@@ -822,3 +860,4 @@ jobs:
           AMDESK-BUILD.json'
         retention-days: 14
     timeout-minutes: 300
+    if: '!inputs.android_only'

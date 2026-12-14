@@ -1,33 +1,43 @@
 # AMDESK
 
-AMDESK is an AM.NET branded Windows x64 build of RustDesk. The same AMDESK.exe runs on the operator laptop and the customer's laptop.
+AMDESK is a remote desktop application for individuals and teams. Use it to help a friend, family member or colleague with the device owner’s permission. The same application can give and receive support.
 
-## Use
+## Downloads
 
-Download **AMDESK.exe** from [AMDESK Releases](https://github.com/ahmadas01/AMDESK/releases/latest). Run it on both laptops. It installs into the current user's LocalAppData folder and creates Desktop and Start Menu shortcuts; administrator access is not required. Keep AMDESK running on the customer laptop, enter the customer's ID on the operator laptop, and have the customer approve the session. No permanent access password is preconfigured.
+Download verified public packages from [the AMDESK website](https://amdesk.amnet.web.id/). Only packages displayed as available on that page are ready for distribution. Build candidates in Actions are not public release installers.
 
-Server: `43.129.43.226:21116`. Relay: `43.129.43.226:21117`.
+Windows 64-bit distribution **1.5.5.2** includes the blue AMDESK identity and preset AMDESK connection and account API services. Run the downloaded `AMDESK.exe`; it installs for the current Windows user and creates Desktop/Start Menu shortcuts. Keep using those shortcuts for launcher-managed updates. This portable distribution does not promise control of the Windows secure desktop or UAC prompts.
 
-Public server key: `yRydmq3bBjIqN4NkFZfrn0LesTj7y+nXiIq713hG7E8=`.
+Android and Linux packages have separate build, signing and startup checks. See the website for their current availability and platform limitations.
 
-No VPN is required for RustDesk connections. SSH and existing AM.NET services remain separate.
+## Connect
 
-## Updates
+Open AMDESK on both devices. Enter the other device’s ID and have its owner approve the session. No management account is needed for basic remote access. Verify the other person’s identity and end access when assistance is complete.
 
-GitHub Actions checks the latest stable upstream RustDesk release daily at approximately 09:15 Asia/Singapore. If no AMDESK release exists for that version, the workflow checks out that release and builds Windows x64 with AMDESK branding and the VPS defaults. It publishes only after compilation and updater tests pass. Upstream prereleases and nightly builds are excluded. If upstream code changes break the branding patch or build, the workflow fails and leaves the last published AMDESK release available.
+## Optional account and contacts
 
-The launcher checks for a newer AMDESK release when opened, at most once per 24 hours. It uses HTTPS, restricts downloads to this repository, verifies the SHA-256 digest supplied by GitHub, checks the package identity and server preset, and extracts into a version-specific directory. A downloaded update becomes current on the **next launch**. The running remote session is not terminated. Offline or failed update checks leave the existing version usable. Keep using the AMDESK Desktop/Start Menu shortcut so the launcher performs these checks.
+Activated AMDESK accounts require a password and authenticator code. Accounts are currently invited through the console. The API server is preset to `https://amdesk.amnet.web.id`.
 
-This is a per-user portable installation. The Windows service/system-wide installer is hidden to keep the launcher and update path consistent. Remote control of UAC/secure desktop is not promised by this portable build; unattended or elevated access requires separate setup and testing.
+Personal contacts synchronize between the application and console. Organization inventory address books can also be read in the application, within the operator’s assigned scope; edit those inventory entries in the web console. Inventory visibility is not a server-enforced remote-session access policy.
 
-Builds are unsigned unless an AM.NET code-signing certificate is added later. The workflow does not disable Windows security protections.
+## Windows updates
+
+The Windows workflow checks the newest stable upstream release daily. It builds AMDESK with its own branding and service defaults and publishes after the build and updater tests pass. A changed upstream source or failed build leaves the previous published AMDESK release available.
+
+The launcher checks this repository for updates when opened, at most once daily. It restricts downloads to the repository, verifies the published SHA256 digest and package identity, and extracts into a separate version directory. A downloaded update becomes current on the next launch; an existing remote session is not forcibly stopped. Failed or offline checks leave the installed version usable. Windows packages are currently unsigned; system protections are not disabled.
+
+Android uses a separate AMDESK signing identity. The private signing key is not stored in this repository. Automatic signed Android publishing and a Linux automatic updater are not enabled yet.
 
 ## Source and license
 
-RustDesk copyright notices and the AGPL-3.0 license are retained. Every release includes **AMDESK-source.zip**, containing the corresponding modified sources (including hbb_common, generated bridge sources, and the update launcher). AMDESK branding does not imply that this is an official RustDesk release. The branding patch is embedded in `.github/workflows/amdesk-windows.yml`; the original upstream tree in this fork is a reference snapshot.
+AMDESK is based on RustDesk. Original copyright notices and the AGPL-3.0 license are retained. This fork is not an official upstream release and does not include a license to proprietary upstream server components.
 
-## Changes and verification
+Corresponding modified source archives accompany releases. Windows source includes the generated bridge sources, `hbb_common`, branding patch and launcher. Android/Linux build recipes include their platform branding and packaging changes. The fork’s upstream tree is a reference snapshot; the AMDESK workflows check out the selected stable source and apply the recorded branding steps.
 
-The build changes app identity and server/key defaults in `libs/hbb_common/src/config.rs`; client presets, portable-mode policy, and upstream update suppression in `src/common.rs`; the fallback Windows title in `flutter/windows/runner/main.cpp`; version-resource display strings in `Runner.rc`; and app/tray icon resources. RustDesk protocol, approval flow, and remote-control implementation are retained. The launcher is new and manages only per-user packages, shortcuts, and the current-version pointer.
+The AMDESK management console and account/contact API are separately implemented. A passing startup smoke test does not substitute for a consent-based remote session test on two physical devices.
 
-Checks include exact-match branding patch assertions, executable version verification, launcher compilation, release metadata parsing, checksum rejection, archive traversal rejection, VPS-identity rejection, and valid-package extraction. An interactive session between two real laptops remains a separate end-to-end check.
+## Support
+
+Email: darknet677@gmail.com
+
+Website: https://amdesk.amnet.web.id/

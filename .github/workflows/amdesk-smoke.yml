@@ -1,0 +1,112 @@
+name: AMDESK platform startup smoke tests
+'on':
+  workflow_run:
+    workflows:
+    - AMDESK Android and Linux builds
+    types:
+    - completed
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Android/Linux completed build run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+    - name: Download x86_64 APK candidate
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: amdesk-android-x86_64-candidate
+        run-id: ${{ inputs.build_run || github.event.workflow_run.id }}
+        github-token: ${{ github.token }}
+        repository: ${{ github.repository }}
+    - name: Prepare emulator
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo chown "$USER:$(id -gn)" /dev/kvm
+        sudo chmod 600 /dev/kvm
+        sdkmanager 'system-images;android-35;google_apis;x86_64'
+        echo no | avdmanager create avd -n amdesk-smoke -k 'system-images;android-35;google_apis;x86_64' --force
+        sudo iptables -I OUTPUT -d 43.129.43.226 -j REJECT
+        "$ANDROID_HOME/emulator/emulator" -avd amdesk-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics > /tmp/amdesk-emulator.log 2>&1 &
+        echo $! > /tmp/amdesk-emulator.pid
+        adb wait-for-device
+        for attempt in $(seq 1 180); do
+         if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+         sleep 2
+        done
+        test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+        adb shell settings put global airplane_mode_on 1
+        adb shell svc wifi disable
+        adb shell svc data disable
+    - name: Install and launch AMDESK in isolated emulator
+      shell: bash
+      run: |
+        set -euo pipefail
+        apk=$(find . -maxdepth 2 -name '*x86_64*candidate.apk' -type f)
+        test -n "$apk"
+        adb install "$apk"
+        adb logcat -c
+        adb shell monkey -p com.amdesk.client -c android.intent.category.LAUNCHER 1 > /tmp/amdesk-monkey.log
+        sleep 20
+        adb shell pidof com.amdesk.client > /tmp/amdesk-pid
+        test -s /tmp/amdesk-pid
+        adb shell dumpsys activity activities | grep -q com.amdesk.client
+        adb logcat -d -b crash > /tmp/amdesk-crash.log
+        if grep -Eq 'FATAL EXCEPTION|Fatal signal' /tmp/amdesk-crash.log; then echo 'Android startup crashed'; exit 1; fi
+        echo 'AMDESK_ANDROID_EMULATOR_STARTUP_OK: app process alive on Android 15; external server traffic blocked'
+    - name: Stop emulator
+      if: always()
+      run: |-
+        adb emu kill || true
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name
+      == github.repository && github.event.workflow_run.head_branch == 'master')
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Download Linux client
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+      with:
+        name: amdesk-linux-x64-candidate
+        run-id: ${{ inputs.build_run || github.event.workflow_run.id }}
+        github-token: ${{ github.token }}
+        repository: ${{ github.repository }}
+    - name: Extract portable client safely
+      shell: python
+      run: |
+        from pathlib import Path
+        import tarfile
+        files=list(Path('.').rglob('AMDESK-linux-x64.tar.gz'))
+        assert len(files)==1
+        Path('test-client').mkdir()
+        with tarfile.open(files[0]) as t:t.extractall('test-client',filter='data')
+    - name: Launch AMDESK under Xvfb with isolated network
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y libgtk-3-0 libasound2 libpulse0 libxdo3 libayatana-appindicator3-1 libva2 xvfb
+        home_dir=$(mktemp -d)
+        export AMDESK_SMOKE_HOME="$home_dir"
+        export AMDESK_SMOKE_APP="$PWD/test-client/AMDESK/AMDESK"
+        export AMDESK_SMOKE_USER="$USER"
+        set +e
+        xvfb-run -a sh -c 'timeout 20s sudo unshare --net runuser -u "$AMDESK_SMOKE_USER" -- env HOME="$AMDESK_SMOKE_HOME" DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" "$AMDESK_SMOKE_APP"' > /tmp/amdesk-smoke.log 2>&1
+        result=$?
+        set -e
+        test "$result" = 124
+        if grep -Eqi 'segmentation fault|error while loading shared libraries|cannot open display' /tmp/amdesk-smoke.log; then echo 'Linux startup failed'; exit 1; fi
+        echo 'AMDESK_LINUX_GUI_STARTUP_OK: process alive under Xvfb for 20 seconds in offline network namespace'
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name
+      == github.repository && github.event.workflow_run.head_branch == 'master')

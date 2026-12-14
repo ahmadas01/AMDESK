@@ -34,7 +34,7 @@ static class Launcher {
                 if (!guard.WaitOne(TimeSpan.FromMinutes(2))) throw new IOException("AMDESK update is busy. Please try again.");
                 try {
                     tag = ReadCurrent();
-                    if (tag == null) {
+                    if (NeedsBundledInstall(tag)) {
                         using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("AMDESK.payload")) {
                             if (resource == null) throw new IOException("AMDESK payload is missing.");
                             string zip = Path.Combine(Root, Guid.NewGuid()+".zip");
@@ -58,6 +58,10 @@ static class Launcher {
             Log(e);
             MessageBox.Show(e.Message, "AMDESK", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    static bool NeedsBundledInstall(string current) {
+        return current == null || VersionOf(current) < VersionOf(BundledTag);
     }
 
     static string ReadCurrent() {
@@ -138,7 +142,7 @@ static class Launcher {
     static void InstallShortcut() {
         string source = Assembly.GetExecutingAssembly().Location;
         string target = Path.Combine(Root, "AMDESK.exe");
-        if (!String.Equals(source, target, StringComparison.OrdinalIgnoreCase) && !File.Exists(target)) File.Copy(source, target);
+        if (!String.Equals(source, target, StringComparison.OrdinalIgnoreCase) ) File.Copy(source, target, true);
         Type type = Type.GetTypeFromProgID("WScript.Shell");
         if (type == null) return;
         dynamic shell = Activator.CreateInstance(type);

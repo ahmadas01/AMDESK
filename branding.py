@@ -35,8 +35,8 @@ replace('flutter/lib/desktop/widgets/tabbar_widget.dart', '"RustDesk",', '"AMDES
 for old, new in [('"RustDesk Remote Desktop"', '"AMDESK Remote Desktop"'), ('"InternalName", "rustdesk"', '"InternalName", "AMDESK"'), ('"OriginalFilename", "rustdesk.exe"', '"OriginalFilename", "AMDESK.exe"'), ('"ProductName", "RustDesk"', '"ProductName", "AMDESK"')]:
     replace('flutter/windows/runner/Runner.rc', old, new)
 
-svg = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="56" fill="#10283f"/><path d="M44 181 94 63h29l50 118h-32l-10-26H86l-10 26zm52-52h25l-12-34z" fill="#42dfcb"/><path d="M158 75h54v98h-27v-73h-27z" fill="#ffffff"/></svg>'''
+svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="54" fill="#3058ed"/><path d="M31 183 96 74q12-20 25 0l54 91h-35l-32-55-44 73z" fill="#fff"/><path d="M139 84h39q49 0 49 49t-49 50h-64l-20-31h36l8 12h39q25 0 25-31t-25-30h-27z" fill="#fff"/></svg>'
 Path('flutter/assets/icon.svg').write_text(svg)
 Path('res/icon.svg').write_text(svg)
-Path('AMDESK-BUILD.json').write_text(json.dumps({'name': 'AMDESK', 'server': SERVER, 'key': KEY, 'upstream_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()}, indent=2))
+Path('AMDESK-BUILD.json').write_text(json.dumps({'name': 'AMDESK', 'server': SERVER, 'key': KEY, 'branding_revision': 1, 'icon_sha256': 'efcff7466e8ad5f58acf44f6deead40823d815ff7696d432e3068ba43d698f9c', 'upstream_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()}, indent=2))
 print('AMDESK branding and VPS defaults applied; upstream automatic installer disabled.')

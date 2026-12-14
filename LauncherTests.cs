@@ -19,6 +19,13 @@ static class LauncherTests {
             var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>("{\"assets\":[{\"name\":\"AMDESK-payload.zip\"}]}");
             int assets=0; foreach (Dictionary<string,object> item in (IEnumerable)parsed["assets"]) assets++;
             if (assets != 1 || !(bool)Call("ValidTag","amdesk-1.5.5") || (bool)Call("ValidTag","../../bad")) throw new Exception("Release parsing failed");
+            string bundled = (string)typeof(Launcher).GetField("BundledTag",Flags).GetRawConstantValue();
+            if (!(bool)Call("ValidTag","amdesk-1.5.5.1") ||
+                !(bool)Call("NeedsBundledInstall",(object)null) ||
+                !(bool)Call("NeedsBundledInstall","amdesk-0.0.1") ||
+                (bool)Call("NeedsBundledInstall",bundled) ||
+                (bool)Call("NeedsBundledInstall","amdesk-999.0.0"))
+                throw new Exception("Bundled package upgrade decision failed");
             string file=Path.Combine(root,"hash.txt"); File.WriteAllText(file,"test");
             string hash; using(var sha=SHA256.Create()) hash=BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(file))).Replace("-","").ToLowerInvariant();
             Call("Verify",file,hash); ExpectFailure(()=>Call("Verify",file,new string('0',64)));
@@ -37,7 +44,7 @@ static class LauncherTests {
             }
             Call("Extract",good,"amdesk-1.5.5");
             if (!File.Exists(Path.Combine(root,"amdesk-1.5.5","AMDESK.exe"))) throw new Exception("Valid package failed");
-            Console.WriteLine("PASS: release parsing, checksum rejection, archive containment, VPS identity, valid extraction");
+            Console.WriteLine("PASS: bundled revision upgrade, release parsing, checksum rejection, archive containment, VPS identity, valid extraction");
         } finally { Directory.Delete(root,true); }
     }
 }

@@ -20,7 +20,8 @@ static class LauncherTests {
             int assets=0; foreach (Dictionary<string,object> item in (IEnumerable)parsed["assets"]) assets++;
             if (assets != 1 || !(bool)Call("ValidTag","amdesk-1.5.5") || (bool)Call("ValidTag","../../bad")) throw new Exception("Release parsing failed");
             string bundled = (string)typeof(Launcher).GetField("BundledTag",Flags).GetRawConstantValue();
-            if (!(bool)Call("ValidTag","amdesk-1.5.5.1") ||
+            if (!(bool)Call("ValidTag","amdesk-1.5.5.2") ||
+                !(bool)Call("NeedsBundledInstall","amdesk-1.5.5.1") ||
                 !(bool)Call("NeedsBundledInstall",(object)null) ||
                 !(bool)Call("NeedsBundledInstall","amdesk-0.0.1") ||
                 (bool)Call("NeedsBundledInstall",bundled) ||

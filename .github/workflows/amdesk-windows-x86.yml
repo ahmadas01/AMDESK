@@ -125,6 +125,25 @@ jobs:
         { throw ''AMDESK icon checksum mismatch'' }
 
         '
+    - name: Apply AMDESK icon to legacy native UI
+      shell: python
+      run: |
+        from pathlib import Path
+        import base64
+        p=Path('src/ui.rs')
+        s=p.read_text(encoding='utf-8')
+        a=s.index('pub fn get_icon() -> String {')
+        start=s.index('{',a)
+        depth=1
+        end=start+1
+        while depth:
+         if s[end]=='{':depth+=1
+         if s[end]=='}':depth-=1
+         end+=1
+        png=base64.b64encode(Path('flutter/assets/icon.png').read_bytes()).decode()
+        body='pub fn get_icon() -> String {\n    "data:image/png;base64,'+png+'".into()\n}'
+        p.write_text(s[:a]+body+s[end:],encoding='utf-8')
+        print('Legacy UI now uses the same AMDESK blue icon as the executable')
     - name: Install LLVM and Clang
       uses: rustdesk-org/install-llvm-action-32bit@6aa7d9ad3df84dff01cd4596dd0fc880a7f47fce
       with:
@@ -197,6 +216,7 @@ jobs:
         from pathlib import Path
         import subprocess,zipfile,hashlib,json
         files=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+        files+=['flutter/assets/icon.png']
         files+=['libs/hbb_common/'+n for n in subprocess.check_output(['git','-C','libs/hbb_common','ls-files','-z']).decode().split('\0') if n]
         with zipfile.ZipFile('AMDESK-source-windows-x86.zip','w',zipfile.ZIP_DEFLATED) as archive:
          for name in sorted(set(files)):

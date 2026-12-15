@@ -103,6 +103,19 @@ jobs:
         # The AMDESK launcher owns updates. Never offer an upstream RustDesk replacement.
         replace('src/common.rs', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {\n    if get_app_name() == "AMDESK" {\n        return Ok(());\n    }')
 
+        # Prominent AMDESK identity inside the application, independent of the OS title icon.
+        replace('flutter/lib/common.dart', 'Widget loadLogo() => const _Logo();', """Widget loadLogo() => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              loadIcon(34),
+              const SizedBox(width: 10),
+              const Text('AMDESK', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+            ],
+          ),
+        );""")
+        replace('src/ui/index.tis', '<div .left-pane style={incoming_only ? "width:*" : ""}>\n                    <div>', '<div .left-pane style={incoming_only ? "width:*" : ""}>\n                    <div>\n                        <div .amdesk-brand style="flow:horizontal; height:34px; margin:12px 0 18px;"><img src={handler.get_icon()} style="size:34px;"/><span style="font-size:22px; font-weight:bold; line-height:34px; margin-left:10px;">AMDESK</span></div>')
         replace('build.rs', '.set_icon("res/icon.ico")', '.set_icon("res/icon.ico").set("ProductName", "AMDESK").set("FileDescription", "AMDESK Remote Desktop").set("OriginalFilename", "AMDESK-x86.exe")')
         p=Path('src/ui/index.tis')
         p.write_text(p.read_text(encoding='utf-8').replace('https://rustdesk.com/download','https://amdesk.amnet.web.id/#download').replace('https://rustdesk.com/blog/id-relay-set/','https://amdesk.amnet.web.id/#faq').replace("url='https://rustdesk.com'", "url='https://amdesk.amnet.web.id/'"),encoding='utf-8')

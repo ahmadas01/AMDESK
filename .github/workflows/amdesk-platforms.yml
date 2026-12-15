@@ -8,7 +8,7 @@ name: AMDESK Android and Linux builds
         default: '49314053213'
         type: string
       native_run:
-        description: 'Optional native reuse: only trusted run 49338919592 for source 1.5.5'
+        description: 'Optional native reuse: only trusted run 49558969461 for source 1.5.5'
         required: false
         default: ''
         type: string
@@ -113,7 +113,7 @@ jobs:
     - name: Validate native reuse provenance
       shell: bash
       run: |-
-        if [ -n "${{ inputs.native_run }}" ]; then test "${{ inputs.native_run }}" = 49338919592; test "${{ needs.resolve.outputs.version }}" = 1.5.5; fi
+        if [ -n "${{ inputs.native_run }}" ]; then test "${{ inputs.native_run }}" = 49558969461; test "${{ needs.resolve.outputs.version }}" = 1.5.5; fi
     - name: Free Disk Space (Ubuntu)
       uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be
       with:
@@ -401,6 +401,22 @@ jobs:
         run-id: ${{ inputs.native_run }}
         github-token: ${{ github.token }}
         repository: ${{ github.repository }}
+    - name: Configure Maven Central mirror for Android builds
+      shell: python
+      run: |
+        from pathlib import Path
+        import shutil
+        root=Path(shutil.which("flutter")).resolve().parents[1]
+        files=list((root/"packages/flutter_tools/gradle").rglob("*.gradle*"))+list(Path("flutter/android").rglob("*.gradle*"))
+        changed=0
+        for file in files:
+            if not file.is_file(): continue
+            text=file.read_text(encoding="utf-8")
+            if "mavenCentral()" in text:
+                file.write_text(text.replace("mavenCentral()", 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'),encoding="utf-8")
+                changed+=1
+        assert changed>0,"Expected Flutter Maven repository configuration missing"
+        print("Configured HTTPS Maven Central mirror in",changed,"Gradle files")
     - name: Build rustdesk
       shell: bash
       env:

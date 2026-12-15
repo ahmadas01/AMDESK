@@ -197,6 +197,18 @@ jobs:
       uses: ./.github/actions/vcpkg-cache-save
       with:
         name: ${{ matrix.job.target }}
+    - name: Fix Sciter library initialization outside debug logging
+      shell: python
+      run: |
+        from pathlib import Path
+        p=Path("src/ui.rs")
+        s=p.read_text(encoding="utf-8")
+        anchor='log::debug!("Found dll:'
+        assert s.count(anchor)==1 and s.count('p, sciter::set_library(&p));')==1,"Sciter loader anchor changed"
+        s=s.replace('p, sciter::set_library(&p));','p, sciter_load_result);')
+        s=s.replace(anchor,'let sciter_load_result = sciter::set_library(&p);\n                '+anchor)
+        p.write_text(s,encoding="utf-8")
+        print("Sciter library initialization no longer depends on debug logging")
     - name: Build rustdesk
       id: build
       shell: bash
@@ -211,6 +223,16 @@ jobs:
         curl -LJ -o ./Release/sciter.dll https://github.com/c-smile/sciter-sdk/raw/f33df075d9eb2f8d252cb88f1b2c8096e56197ed/bin.win/x32/sciter.dll
         echo "285f3e6a051a7c61845cd7e4d2120781b6bdf411239f70a85c65b38a52d38f28  ./Release/sciter.dll" | sha256sum -c -
         echo "output_folder=./Release" >> $GITHUB_OUTPUT
+    - name: Verify Sciter startup without debug logging
+      shell: pwsh
+      run: |
+        $env:RUST_LOG='warn'
+        $exe=(Resolve-Path 'Release/AMDESK-x86.exe').Path
+        $process=Start-Process -FilePath $exe -ArgumentList '--cm' -PassThru -RedirectStandardError sciter-smoke-stderr.txt
+        if ($process.WaitForExit(5000)) {
+         if ($process.ExitCode -ne 0) {Get-Content sciter-smoke-stderr.txt; throw "Sciter startup failed: $($process.ExitCode)"}
+        } else {Stop-Process -Id $process.Id}
+        Write-Output 'Sciter startup with debug logging disabled passed; not a remote-session test'
     - name: Verify PE32 architecture and package contents
       shell: python
       run: |

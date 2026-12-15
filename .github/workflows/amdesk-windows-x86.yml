@@ -98,7 +98,8 @@ jobs:
                 defaults.insert("api-server".to_owned(), "https://amdesk.amnet.web.id".to_owned());
                 defaults.insert("key".to_owned(), "yRydmq3bBjIqN4NkFZfrn0LesTj7y+nXiIq713hG7E8=".to_owned());
             }
-            config::HARD_SETTINGS.write().unwrap().insert("disable-installation".to_owned(), "Y".to_owned());''')
+            config::HARD_SETTINGS.write().unwrap().insert("disable-installation".to_owned(), "Y".to_owned());
+            config::BUILTIN_SETTINGS.write().unwrap().insert("hide-powered-by-me".to_owned(), "Y".to_owned());''')
         # The AMDESK launcher owns updates. Never offer an upstream RustDesk replacement.
         replace('src/common.rs', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {', 'pub async fn do_check_software_update() -> hbb_common::ResultType<()> {\n    if get_app_name() == "AMDESK" {\n        return Ok(());\n    }')
 

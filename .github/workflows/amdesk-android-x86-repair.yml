@@ -383,12 +383,10 @@ jobs:
         print("Configured HTTPS Maven Central mirror in",changed,"Gradle files")
     - name: Build rustdesk
       shell: bash
-      env:
-        JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
       run: |
         IFS=. read -r major minor patch <<< "${{ needs.resolve.outputs.version }}"
         export AMDESK_VERSION_CODE=$((10#$major*1000000+10#$minor*10000+10#$patch*100+3))
-        export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
+        export PATH=$PATH
         # Increase Gradle JVM memory for CI builds
         sed -i "s/org.gradle.jvmargs=-Xmx1024M/org.gradle.jvmargs=-Xmx2g/g" ./flutter/android/gradle.properties
         # temporary use debug sign config

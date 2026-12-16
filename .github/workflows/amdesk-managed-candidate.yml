@@ -16,7 +16,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: amdesk-managed-candidate
+  group: amdesk-authenticated-lan-windows
   cancel-in-progress: false
 env:
   SCITER_RUST_VERSION: '1.75'

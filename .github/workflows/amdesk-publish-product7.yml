@@ -1,0 +1,77 @@
+name: AMDESK publish verified Windows product7
+'on':
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: amdesk-promote-product7
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+    - name: Validate reviewed bytes and complete only build7 draft
+      uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410
+      with:
+        script: |2
+
+          const expected={"AMDESK.exe": {"sha256": "779f5a4fafdcccce2b59c49ecc93bb6f238a9fc2467b332ae694206348e83b7c", "size": 36082688}, "AMDESK-payload.zip": {"sha256": "099922c1af9c2707a3975500ca07b3d8349d7686e593ca94bb410656e0b5f162", "size": 35983214}, "AMDESK-source.zip": {"sha256": "df7de9d21a56fae0dd4ee175d1af9c0e7664b78657527726111d49241df7100f", "size": 8562243}, "AMDESK-BUILD.json": {"sha256": "d5b719625885bc0fceca23f87350560fa5baf8a925929e1fbe8ba0ec0c21e0c1", "size": 491}, "SHA256SUMS.txt": {"sha256": "c5742b4273cf8b5fa8938aaf11cbdee8dd41c52f15a9c212dd797359690461d3", "size": 334}};
+          const tag='amdesk-1.5.5.7';
+          const nativeCommit='5410cd91813a540d00ab44d72242409d43e1c737';
+          if (context.repo.owner!=='ahmadas01'||context.repo.repo!=='AMDESK') throw new Error('Wrong repository');
+          const crypto=require('crypto'); const files={};
+          for(const [name,info] of Object.entries(expected)) {
+            const response=await fetch('https://amdesk.amnet.web.id/static/amdesk-preview/release-1.5.5.7/'+name,{signal:AbortSignal.timeout(180000),redirect:'error'});
+            if(!response.ok) throw new Error('Reviewed file unavailable: '+name);
+            const bytes=Buffer.from(await response.arrayBuffer());
+            if(bytes.length!==info.size||crypto.createHash('sha256').update(bytes).digest('hex')!==info.sha256) throw new Error('Reviewed digest mismatch: '+name);
+            files[name]=bytes;
+          }
+          const metadata=JSON.parse(files['AMDESK-BUILD.json'].toString());
+          if(metadata.name!=='AMDESK'||metadata.server!=='43.129.43.226'||metadata.api_server!=='https://amdesk.amnet.web.id'||metadata.key!=='yRydmq3bBjIqN4NkFZfrn0LesTj7y+nXiIq713hG7E8='||metadata.lan_revision!==6||metadata.product_revision!==7||metadata.business_candidate!==false) throw new Error('Unexpected AMDESK configuration');
+          const body=`AMDESK 1.5.5.7 for Windows x64
+
+          - AMDESK product identity and website/privacy links in About; copyright and license notices remain available.
+          - In-app release notices use the AMDESK per-platform manifest. The Windows launcher verifies updates and informs you when an update is ready for your next launch; running remote sessions are not forcibly closed.
+          - Keeps authenticated LAN revision 6 and the current AMDESK API/VPS configuration.
+          - Corresponding modified source and SHA-256 checksums are included.
+
+          Personal remote access remains available. Business subscriptions and enforcement are not activated by this release. Windows 8/8.1 has not been physically validated. Android/Linux packages are distributed separately on the AMDESK website.`;
+          let release;
+          try { release=(await github.rest.repos.getReleaseByTag({...context.repo,tag})).data; }
+          catch(error) {
+            if(error.status!==404) throw error;
+            release=(await github.rest.repos.createRelease({...context.repo,tag_name:tag,target_commitish:nativeCommit,name:'AMDESK 1.5.5.7 — product identity and update notices',body,draft:true,prerelease:false})).data;
+          }
+          if(!release.draft||release.tag_name!==tag) throw new Error('Only the unpublished build7 draft may be completed');
+          const releaseId=release.id;
+          let assets=(await github.rest.repos.listReleaseAssets({...context.repo,release_id:releaseId,per_page:100})).data;
+          if(assets.some(asset=>!Object.hasOwn(expected,asset.name))) throw new Error('Unexpected draft asset');
+          for(const [name,bytes] of Object.entries(files)) {
+            const matches=assets.filter(asset=>asset.name===name);
+            if(matches.length>1) throw new Error('Duplicate asset');
+            if(matches.length) {
+              const asset=matches[0];
+              if(asset.state==='uploaded') {
+                if(asset.digest!=='sha256:'+expected[name].sha256||asset.size!==bytes.length) throw new Error('Existing asset does not match reviewed bytes');
+                continue;
+              }
+              if(asset.state!=='starter') throw new Error('Upload still active');
+              await github.rest.repos.deleteReleaseAsset({...context.repo,asset_id:asset.id});
+            }
+            const asset=(await github.rest.repos.uploadReleaseAsset({...context.repo,release_id:releaseId,name,data:bytes,headers:{'content-type':'application/octet-stream','content-length':bytes.length}})).data;
+            if(asset.state!=='uploaded'||asset.digest!=='sha256:'+expected[name].sha256||asset.size!==bytes.length) throw new Error('Upload digest mismatch');
+          }
+          assets=(await github.rest.repos.listReleaseAssets({...context.repo,release_id:releaseId,per_page:100})).data;
+          if(assets.length!==Object.keys(expected).length||assets.some(asset=>!expected[asset.name]||asset.state!=='uploaded'||asset.digest!=='sha256:'+expected[asset.name].sha256)) throw new Error('Incomplete release');
+          const published=(await github.rest.repos.updateRelease({...context.repo,release_id:releaseId,draft:false,prerelease:false,make_latest:'true',body})).data;
+          if(published.draft||published.tag_name!==tag) throw new Error('Publication not confirmed');
+          require('fs').writeFileSync('AMDESK-product7-release-proof.json',JSON.stringify({tag,release_id:releaseId,url:published.html_url,native_run:49855045913,native_commit:nativeCommit,expected},null,2));
+          core.info('Published verified AMDESK build7: '+published.html_url);
+    - name: Store immutable publication verification
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: AMDESK-product7-release-proof
+        path: AMDESK-product7-release-proof.json
+        if-no-files-found: error

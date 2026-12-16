@@ -1,0 +1,67 @@
+name: AMDESK publish verified Windows LAN6
+'on':
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: amdesk-promote-lan6
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+    - name: Validate all bytes and complete only the reviewed draft
+      uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410
+      with:
+        script: |2
+
+          const expected = {"AMDESK.exe": {"sha256": "773a8a1ab5ae1a2054ced77faa895d9987fe1ff8b343cb467bc1cb937c85a78b", "size": 36081152}, "AMDESK-payload.zip": {"sha256": "c3a094f94c5c1df954ac902de7a219ac14455e0da19e60c328a97634d1b74a3a", "size": 35981864}, "AMDESK-source.zip": {"sha256": "66fcc95543d6acfba7d4d3ca48fdb49045c3679bbd1667bd5f36080b9140f9fd", "size": 8561417}, "AMDESK-BUILD.json": {"sha256": "754c53923cf9ea2f7a7831aec96b2930799d374f3206d3ebacb2df88463eba1d", "size": 465}, "SHA256SUMS.txt": {"sha256": "c0f67b2ea373855109ccb79e602b53e509160a7c374276fc186d8bb342a30617", "size": 334}};
+          const tag = 'amdesk-1.5.5.6';
+          const releaseId = 485101882;
+          if (context.repo.owner !== 'ahmadas01' || context.repo.repo !== 'AMDESK') throw new Error('Wrong repository');
+          const release = (await github.rest.repos.getRelease({...context.repo, release_id: releaseId})).data;
+          if (!release.draft || release.tag_name !== tag) throw new Error('Expected the reviewed LAN6 draft, not a published release');
+          const crypto = require('crypto');
+          const files = {};
+          for (const [name, info] of Object.entries(expected)) {
+            const response = await fetch('https://amdesk.amnet.web.id/static/amdesk-preview/release-1.5.5.6/' + name, {signal: AbortSignal.timeout(180000)});
+            if (!response.ok) throw new Error('Staged file unavailable: ' + name);
+            const bytes = Buffer.from(await response.arrayBuffer());
+            if (bytes.length !== info.size || crypto.createHash('sha256').update(bytes).digest('hex') !== info.sha256) throw new Error('Staged file digest mismatch: ' + name);
+            files[name] = bytes;
+          }
+          const metadata = JSON.parse(files['AMDESK-BUILD.json'].toString());
+          if (metadata.name !== 'AMDESK' || metadata.server !== '43.129.43.226' || metadata.api_server !== 'https://amdesk.amnet.web.id' || metadata.key !== 'yRydmq3bBjIqN4NkFZfrn0LesTj7y+nXiIq713hG7E8=' || metadata.lan_revision !== 6 || metadata.business_candidate !== false) throw new Error('Unexpected application configuration');
+          let assets = (await github.rest.repos.listReleaseAssets({...context.repo, release_id: releaseId, per_page:100})).data;
+          if (assets.some(a => !Object.hasOwn(expected, a.name))) throw new Error('Unexpected asset in reviewed draft');
+          for (const [name, bytes] of Object.entries(files)) {
+            const existing = assets.filter(a => a.name === name);
+            if (existing.length > 1) throw new Error('Duplicate release asset: ' + name);
+            if (existing.length) {
+              const asset = existing[0];
+              if (asset.state === 'uploaded') {
+                if (asset.digest !== 'sha256:' + expected[name].sha256 || asset.size !== bytes.length) throw new Error('Existing uploaded asset changed: ' + name);
+                continue;
+              }
+              // Remove only an incomplete placeholder from this exact unpublished draft.
+              if (asset.state !== 'starter') throw new Error('Upload is still active: ' + name);
+              await github.rest.repos.deleteReleaseAsset({...context.repo, asset_id:asset.id});
+            }
+            const uploaded = (await github.rest.repos.uploadReleaseAsset({...context.repo, release_id:releaseId, name, data:bytes, headers:{'content-type':'application/octet-stream','content-length':bytes.length}})).data;
+            if (uploaded.state !== 'uploaded' || uploaded.digest !== 'sha256:' + expected[name].sha256 || uploaded.size !== bytes.length) throw new Error('GitHub upload digest mismatch: ' + name);
+          }
+          assets = (await github.rest.repos.listReleaseAssets({...context.repo, release_id:releaseId, per_page:100})).data;
+          if (assets.length !== Object.keys(expected).length || assets.some(a => !expected[a.name] || a.state !== 'uploaded' || a.digest !== 'sha256:' + expected[a.name].sha256)) throw new Error('Release asset set is incomplete');
+          const body = (release.body || '').replace('Android and Linux packages are verified and distributed separately.', 'Android and Linux packages are managed separately on the AMDESK website.');
+          const published = (await github.rest.repos.updateRelease({...context.repo, release_id:releaseId, draft:false, prerelease:false, make_latest:'true', target_commitish:context.sha, body})).data;
+          if (published.draft || published.tag_name !== tag) throw new Error('Release publication was not confirmed');
+          const report = {tag, release_id:releaseId, html_url:published.html_url, expected, source_native_run:49819089293, source_native_commit:'2b20da4c2cab768ee925daed153c69cdcdc7b83a'};
+          require('fs').writeFileSync('AMDESK-LAN6-release-proof.json', JSON.stringify(report,null,2));
+          core.info('Published verified Windows LAN6 release: ' + published.html_url);
+    - name: Upload release verification evidence
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: AMDESK-LAN6-release-proof
+        path: AMDESK-LAN6-release-proof.json
+        if-no-files-found: error

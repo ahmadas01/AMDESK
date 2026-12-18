@@ -16,7 +16,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: amdesk-product11-windows
+  group: amdesk-product11-windows-final
   cancel-in-progress: false
 env:
   SCITER_RUST_VERSION: '1.75'

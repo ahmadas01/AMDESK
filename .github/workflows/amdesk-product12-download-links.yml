@@ -1,0 +1,44 @@
+name: AMDESK revision12 candidate download links
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  links:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Prepare temporary links for approved public candidate files
+        uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410
+        with:
+          script: |
+            if (context.repo.owner !== 'ahmadas01' || context.repo.repo !== 'AMDESK') throw new Error('Wrong repository');
+            const builds = [
+              {run:50291934467, name:'AMDESK-managed-Windows-candidate'},
+              {run:50291924460, name:'amdesk-android-arm64-candidate'}
+            ];
+            const approved = [];
+            for (const build of builds) {
+              const {data:run} = await github.rest.actions.getWorkflowRun({...context.repo,run_id:build.run});
+              if (run.conclusion !== 'success' || run.head_sha !== 'ba26a7d149cf1233da31e1c15b20bedec4d08165') throw new Error('Pinned build not successful');
+              const {data:list} = await github.rest.actions.listWorkflowRunArtifacts({...context.repo,run_id:build.run});
+              const matches=list.artifacts.filter(a=>a.name===build.name && !a.expired);
+              if (matches.length!==1 || !/^sha256:[0-9a-f]{64}$/.test(matches[0].digest)) throw new Error('Artifact identity/digest unavailable');
+              approved.push({...build,id:matches[0].id,digest:matches[0].digest,commit:run.head_sha});
+            }
+            core.summary.addHeading('AMDESK revision12 candidate files');
+            core.summary.addRaw('Temporary read-only download links for these approved public application/source packages. No stable release or server changes.\n\n');
+            for (const item of approved) {
+              const {data:artifact} = await github.rest.actions.getArtifact({...context.repo, artifact_id:item.id});
+              if (artifact.expired || artifact.name !== item.name || artifact.digest !== item.digest || artifact.workflow_run.id !== item.run || artifact.workflow_run.head_sha !== item.commit) throw new Error('Artifact identity mismatch');
+              const {data:run} = await github.rest.actions.getWorkflowRun({...context.repo,run_id:item.run});
+              if (run.conclusion !== 'success' || run.head_sha !== item.commit) throw new Error('Build not approved');
+              const response = await github.request('GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}', {...context.repo,artifact_id:item.id,archive_format:'zip',request:{redirect:'manual'}});
+              const location=response.headers.location;
+              if (response.status !== 302 || !location) throw new Error('Download redirect unavailable');
+              const url=new URL(location);
+              if (url.protocol !== 'https:' || !(url.hostname.endsWith('.blob.core.windows.net') || url.hostname.endsWith('.actions.githubusercontent.com'))) throw new Error('Unexpected artifact storage');
+              core.summary.addLink(item.name,location).addBreak().addCodeBlock(item.digest);
+            }
+            await core.summary.write();

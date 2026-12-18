@@ -219,6 +219,16 @@ jobs:
         import runpy,sys
         sys.argv=["AMDESK-managed/apply_product11.py","."]
         runpy.run_path(sys.argv[0],run_name="__main__")
+    - name: Record exact Windows candidate recipe for corresponding source
+      shell: python
+      run: |
+        from pathlib import Path
+        import os,re,urllib.request
+        assert os.environ['GITHUB_REPOSITORY']=='ahmadas01/AMDESK'
+        commit=os.environ['GITHUB_SHA'];assert re.fullmatch('[0-9a-f]{40}',commit)
+        url='https://raw.githubusercontent.com/ahmadas01/AMDESK/'+commit+'/.github/workflows/amdesk-product11-x86.yml'
+        with urllib.request.urlopen(url,timeout=30) as response: recipe=response.read()
+        Path('AMDESK-CI.yml').write_bytes(recipe)
     - name: Create AMDESK Windows icon
       shell: pwsh
       run: |
@@ -396,7 +406,7 @@ jobs:
         import zipfile
         for archive_path in Path('.').glob('AMDESK*source*.zip'):
             with zipfile.ZipFile(archive_path,'a',zipfile.ZIP_DEFLATED) as archive:
-                for name in ['flutter/lib/models/amdesk_enrollment.dart', 'flutter/lib/mobile/pages/amdesk_enrollment_page.dart', 'AMDESK-managed/amdesk_managed.rs', 'AMDESK-managed/amdesk_business.rs', 'AMDESK-managed/amdesk_lan.rs', 'AMDESK-managed/apply_managed.py', 'AMDESK-managed/apply_lan.py', 'AMDESK-managed/apply_product11.py', 'AMDESK-managed/amdesk_enrollment.dart', 'AMDESK-managed/amdesk_enrollment_page.dart']:
+                for name in ['AMDESK-CI.yml', 'flutter/lib/models/amdesk_enrollment.dart', 'flutter/lib/mobile/pages/amdesk_enrollment_page.dart', 'AMDESK-managed/amdesk_managed.rs', 'AMDESK-managed/amdesk_business.rs', 'AMDESK-managed/amdesk_lan.rs', 'AMDESK-managed/apply_managed.py', 'AMDESK-managed/apply_lan.py', 'AMDESK-managed/apply_product11.py', 'AMDESK-managed/amdesk_enrollment.dart', 'AMDESK-managed/amdesk_enrollment_page.dart']:
                     if Path(name).is_file() and 'AMDESK-source/'+name not in archive.namelist():
                         archive.write(name,'AMDESK-source/'+name)
     - name: Upload x86 candidate only
